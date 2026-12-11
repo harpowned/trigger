@@ -138,4 +138,12 @@
     <string name="opening_door">Opening %1$s…</string>
     <string name="door_not_found">Door not found</string>
     <string name="door_open_not_supported">Opening is not configured for %1$s</string>
+    <string name="gearslip_no_doors">No doors that can be opened. Add a door in the app on the phone.</string>
+    <string name="gearslip_tap_to_open">Tap to open</string>
+    <string name="gearslip_open_again">Open again</string>
+    <string name="gearslip_grant_bluetooth_permission">Bluetooth permission missing. Open the door once from the phone to grant it.</string>
+    <string name="gearslip_searching_wifi">Searching WiFi…</string>
+    <string name="gearslip_connecting_wifi">Connecting to WiFi \'%1$s\' (confirm on the phone if asked)…</string>
+    <string name="gearslip_passphrase_required">SSH key passphrase required</string>
+    <string name="gearslip_enter_passphrase">SSH key passphrase for %1$s</string>
 </resources>
