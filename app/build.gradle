@@ -3,13 +3,32 @@ plugins {
     id 'org.jetbrains.kotlin.android'
 }
 
+// Release signing: reads credentials from a properties file kept outside the repo.
+// Override the location with -PtriggerSigningProps=/path/to/file. Builds unsigned if missing.
+def signingPropsFile = file(project.findProperty('triggerSigningProps') ?: "${System.getProperty('user.home')}/.android/keystores/trigger-release.properties")
+def signingProps = new Properties()
+if (signingPropsFile.exists()) {
+    signingPropsFile.withInputStream { signingProps.load(it) }
+}
+
 android {
+    signingConfigs {
+        if (signingPropsFile.exists()) {
+            release {
+                storeFile file(signingProps['storeFile'])
+                storePassword signingProps['storePassword']
+                keyAlias signingProps['keyAlias']
+                keyPassword signingProps['keyPassword']
+            }
+        }
+    }
+
     defaultConfig {
         minSdk 23
         targetSdk 36
         compileSdk 37
         versionCode 410
-        versionName "4.1.0"
+        versionName "4.1.0-harpo"
 
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -17,6 +36,9 @@ android {
     buildTypes {
         release {
             minifyEnabled false
+            if (signingPropsFile.exists()) {
+                signingConfig signingConfigs.release
+            }
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
     }
