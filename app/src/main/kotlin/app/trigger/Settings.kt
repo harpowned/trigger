@@ -335,6 +335,10 @@ object Settings {
         }
     }
 
+    fun isInitialized(): Boolean {
+        return ::sharedPreferences.isInitialized
+    }
+
     fun init(context: Context) {
         sharedPreferences = PreferenceManager.getDefaultSharedPreferences(context)
         doors.clear()
