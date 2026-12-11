@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The Gearslip SDK needs Android 9 (API 28), see values-v28 -->
+    <bool name="gearslip_supported">false</bool>
+</resources>
