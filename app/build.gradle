@@ -7,7 +7,7 @@ android {
     defaultConfig {
         minSdk 23
         targetSdk 36
-        compileSdk 36
+        compileSdk 37
         versionCode 410
         versionName "4.1.0"
 
@@ -71,4 +71,6 @@ dependencies {
     implementation 'androidx.navigation:navigation-ui-ktx:2.9.8'
     implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0'
     implementation 'androidx.preference:preference-ktx:1.2.1'
+    // Gearslip car display SDK (no release tag yet, pinned to a commit on JitPack)
+    implementation 'com.github.twinksoftware:gearslip-sdk:937c5ae1ef'
 }

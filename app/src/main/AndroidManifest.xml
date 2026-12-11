@@ -29,6 +29,9 @@
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.READ_PHONE_STATE" />
 
+    <!-- The Gearslip SDK requires API 28. GearslipService is disabled on older versions. -->
+    <uses-sdk tools:overrideLibrary="app.seb3thehacker.gearslip.sdk" />
+
     <application
         android:allowBackup="true"
         tools:replace="android:allowBackup"
@@ -119,6 +122,21 @@
             android:label="Select Image"
             android:exported="false">
         </activity>
+        <!-- Car display app for Gearslip (https://github.com/twinksoftware/Gearslip).
+             Only Gearslip can bind to it (signature permission, the SDK also checks the caller's certificate). -->
+        <service
+            android:name=".GearslipService"
+            android:enabled="@bool/gearslip_supported"
+            android:exported="true"
+            android:permission="app.seb3thehacker.gearslip.permission.BIND_APP"
+            tools:targetApi="28">
+            <intent-filter>
+                <action android:name="app.seb3thehacker.gearslip.APP" />
+            </intent-filter>
+            <meta-data
+                android:name="app.seb3thehacker.gearslip.version"
+                android:value="1" />
+        </service>
     </application>
 
 </manifest>

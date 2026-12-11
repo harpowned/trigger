@@ -46,9 +46,9 @@ object Utils {
     }
 
     @RequiresApi(Build.VERSION_CODES.S)
-    fun hasBluetoothConnectPermission(activity: Activity): Boolean {
+    fun hasBluetoothConnectPermission(context: Context): Boolean {
         return ContextCompat.checkSelfPermission(
-            activity, Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED
+            context, Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED
     }
 
     fun readInputStreamWithTimeout(iStream: InputStream, maxLength: Int, timeoutMillis: Int): String {
