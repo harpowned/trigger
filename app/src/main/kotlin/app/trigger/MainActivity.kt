@@ -5,12 +5,9 @@
 
 package app.trigger
 
-import android.Manifest
-import android.app.Dialog
 import android.bluetooth.BluetoothAdapter
 import android.content.BroadcastReceiver
 import android.content.Context
-import android.content.DialogInterface
 import android.content.Intent
 import android.content.IntentFilter
 import android.graphics.Bitmap
@@ -18,7 +15,6 @@ import android.graphics.BitmapFactory
 import android.net.NetworkInfo
 import android.net.NetworkInfo.DetailedState
 import android.net.wifi.WifiManager
-import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -31,23 +27,14 @@ import android.view.animation.AnimationUtils
 import android.widget.AdapterView
 import android.widget.AdapterView.OnItemSelectedListener
 import android.widget.ArrayAdapter
-import android.widget.Button
-import android.widget.EditText
 import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.Spinner
 import android.widget.Toast
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.widget.Toolbar
 import app.trigger.DoorReply.ReplyCode
 import app.trigger.DoorStatus.StateCode
-import app.trigger.bluetooth.BluetoothRequestHandler
-import app.trigger.https.HttpsRequestHandler
-import app.trigger.mqtt.MqttRequestHandler
-import app.trigger.nuki.NukiRequestHandler
-import app.trigger.ssh.SshRequestHandler
 import org.conscrypt.OpenSSLProvider
 import java.security.Security
 
@@ -62,10 +49,12 @@ class MainActivity : AppCompatActivity(), OnTaskCompleted {
     private lateinit var state_closed_default_image: Bitmap
     private lateinit var state_disabled_default_image: Bitmap
     private lateinit var state_unknown_default_image: Bitmap
-    private lateinit var builder: AlertDialog.Builder
-    private var ignore_wifi_check_for_door_id = -1
-    private var pendingWifiDoorId = -1
-    private var pendingWifiDialog: Dialog? = null
+    private val runner = DoorActionRunner(
+        this,
+        this,
+        isDoorActive = { door -> getSelectedDoor()?.id == door.id },
+        onActionPending = { _, _ -> changeUI(StateCode.DISABLED) },
+    )
 
     enum class Action {
         OPEN_DOOR,
@@ -234,8 +223,6 @@ class MainActivity : AppCompatActivity(), OnTaskCompleted {
             callRequestHandler(Action.OPEN_DOOR)
         }
 
-        builder = AlertDialog.Builder(this)
-
         pressed = AnimationUtils.loadAnimation(this, R.anim.pressed)
         updateSpinner(true)
 
@@ -251,6 +238,8 @@ class MainActivity : AppCompatActivity(), OnTaskCompleted {
     override fun onResume() {
         updateSpinner(false)
         invalidateOptionsMenu()
+        // doors might have been renamed or removed
+        DoorShortcuts.sync(this)
         val intentFilter = IntentFilter()
         intentFilter.addAction(BluetoothAdapter.ACTION_STATE_CHANGED)
         intentFilter.addAction(WifiManager.NETWORK_STATE_CHANGED_ACTION)
@@ -266,15 +255,8 @@ class MainActivity : AppCompatActivity(), OnTaskCompleted {
     }
 
     override fun onDestroy() {
-        pendingWifiDialog?.dismiss()
-        pendingWifiDialog = null
-        pendingWifiDoorId = -1
-        WifiTools.releaseNetwork()
+        runner.release()
         super.onDestroy()
-    }
-
-    private fun showMessage(textId: Int) {
-        Toast.makeText(applicationContext, textId, Toast.LENGTH_SHORT).show()
     }
 
     private fun showMessage(message: String) {
@@ -350,211 +332,9 @@ class MainActivity : AppCompatActivity(), OnTaskCompleted {
         }
     }
 
-    private fun checkConnectedWifi(door: Door, action: Action): Boolean {
-        if (door.id == ignore_wifi_check_for_door_id) {
-            return true
-        } else {
-            ignore_wifi_check_for_door_id = -1
-        }
-
-        if (!door.getWiFiRequired()) {
-            // do not route traffic of this door through a (possibly internet-less) WiFi
-            WifiTools.releaseNetwork()
-            return true
-        }
-
-        val ssids = door.getWiFiSSIDs()
-
-        // the process is already bound to the door's WiFi network
-        if (WifiTools.isBoundTo(ssids)) {
-            return true
-        }
-
-        // request is already in progress
-        if (pendingWifiDoorId == door.id) {
-            return false
-        }
-        pendingWifiDoorId = door.id
-
-        val wifiPassword = (door as? SshDoor)?.wifi_password ?: ""
-
-        // Bind to the door's WiFi network, even if it has no internet access.
-        // Only let the system connect to another network on explicit user actions.
-        WifiTools.requestNetwork(
-            ssids,
-            wifiPassword,
-            allowSpecifier = (action != Action.FETCH_STATE),
-            onSearching = { ssid ->
-                val wifiBuilder = AlertDialog.Builder(this)
-                wifiBuilder.setTitle("Connecting to WLAN")
-                wifiBuilder.setMessage("Connecting to '$ssid' ...")
-                wifiBuilder.setCancelable(false)
-                wifiBuilder.setNegativeButton(android.R.string.cancel) { dialog: DialogInterface, _: Int ->
-                    pendingWifiDoorId = -1
-                    pendingWifiDialog = null
-                    WifiTools.releaseNetwork()
-                    dialog.cancel()
-                }
-                pendingWifiDialog = wifiBuilder.show()
-            },
-            onConnected = {
-                pendingWifiDialog?.dismiss()
-                pendingWifiDialog = null
-                pendingWifiDoorId = -1
-                // now that we are connected, run the action
-                callRequestHandler(action)
-            },
-            onFailed = { msg ->
-                Log.d(TAG, msg)
-                pendingWifiDialog?.dismiss()
-                pendingWifiDialog = null
-                pendingWifiDoorId = -1
-                showWifiIgnoreDialog(door, action)
-            }
-        )
-        return false
-    }
-
-    private fun showWifiIgnoreDialog(door: Door, action: Action) {
-        if (isFinishing || isDestroyed || getSelectedDoor()?.id != door.id) {
-            return
-        }
-
-        val ssids = door.getWiFiSSIDs()
-        val current_ssid = WifiTools.getCurrentSSID()
-
-        if (WifiTools.isConnected()) {
-            if (ssids.isNotEmpty() && !WifiTools.matchSSID(ssids, current_ssid)) {
-                builder.setTitle("Wrong WiFi")
-                builder.setMessage("Connected to wrong network ('$current_ssid') - ignore?")
-                builder.setPositiveButton(R.string.yes) { dialog: DialogInterface, id: Int ->
-                    ignore_wifi_check_for_door_id = door.id
-                    // trigger again
-                    callRequestHandler(action)
-                    dialog.cancel()
-                }
-                builder.setNegativeButton(R.string.no) { dialog: DialogInterface, id: Int -> dialog.cancel() }
-                builder.show()
-            }
-        } else {
-            builder.setTitle("WiFi Disabled")
-            builder.setMessage("WiFi disabled - ignore?")
-            builder.setPositiveButton(R.string.yes) { dialog: DialogInterface, id: Int ->
-                ignore_wifi_check_for_door_id = door.id
-                // trigger again
-                callRequestHandler(action)
-                dialog.cancel()
-            }
-            builder.setNegativeButton(R.string.no) { dialog: DialogInterface, id: Int -> dialog.cancel() }
-            builder.show()
-        }
-    }
-
-    private fun checkSshPassphrase(door: Door, action: Action): Boolean {
-        if (door is SshDoor) {
-            // check if passphrase is not needed
-            if (!door.needsPassphrase() || door.passphrase_tmp.isNotEmpty()) {
-                return true
-            }
-
-            // try other passphrases
-            for (s in Settings.getDoors()) {
-                if (s is SshDoor) {
-                    if (s.needsPassphrase() && s.passphrase_tmp.isNotEmpty()) {
-                        if (SshRequestHandler.testPassphrase(door.keypair, s.passphrase_tmp)) {
-                            showMessage("Reuse passphrase from ${door.name}")
-                            door.passphrase_tmp = s.passphrase_tmp
-                            return true
-                        }
-                    }
-                }
-            }
-
-            // ask for passphrase
-            val dialog = Dialog(this)
-            dialog.setContentView(R.layout.dialog_ssh_passphrase)
-
-            val passphraseEditText = dialog.findViewById<EditText>(R.id.PassphraseEditText)
-            val abortButton = dialog.findViewById<Button>(R.id.AbortButton)
-            val okButton = dialog.findViewById<Button>(R.id.OkButton)
-            okButton.setOnClickListener { v: View? ->
-                val passphrase = passphraseEditText.text.toString()
-                if (SshRequestHandler.testPassphrase(door.keypair, passphrase)) {
-                    door.passphrase_tmp = passphrase
-                    showMessage(R.string.passphrase_accepted)
-                    callRequestHandler(action)
-                } else {
-                    showMessage(R.string.passphrase_invalid)
-                }
-                dialog.cancel()
-            }
-            abortButton.setOnClickListener { v: View? -> dialog.cancel() }
-            dialog.show()
-            return false
-        }
-        return true
-    }
-
-    private fun checkBluetoothScanPermissions(door: Door, action: Action): Boolean {
-        if (door is BluetoothDoor || door is NukiDoor) {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                if (!Utils.hasBluetoothConnectPermission(this)) {
-                    requestBluetoothConnectForResult.launch(Manifest.permission.BLUETOOTH_CONNECT)
-                    return false
-                }
-            }
-        }
-
-        return true
-    }
-
     private fun callRequestHandler(action: Action) {
-        val door = getSelectedDoor()
-        if (door == null) {
-            return
-        }
-
-        // check if action is supported
-        if (!door.isActionSupported(action)) {
-            // do not change state
-            return
-        }
-
-        if (!checkConnectedWifi(door, action)) {
-            changeUI(StateCode.DISABLED)
-            return
-        }
-
-        if (!checkSshPassphrase(door, action)) {
-            changeUI(StateCode.DISABLED)
-            return
-        }
-
-        if (!checkBluetoothScanPermissions(door, action)) {
-            changeUI(StateCode.DISABLED)
-            return
-        }
-
-        when (door) {
-            is HttpsDoor -> HttpsRequestHandler(this, door, action).start()
-            is SshDoor -> SshRequestHandler(this, door, action).start()
-            is BluetoothDoor -> BluetoothRequestHandler(this, door, action).start()
-            is NukiDoor -> NukiRequestHandler(this, door, action).start()
-            is MqttDoor -> MqttRequestHandler(this, door, action).start()
-            else -> {
-                // hm, invalid door
-                changeUI(StateCode.DISABLED)
-            }
-        }
-    }
-
-    private val requestBluetoothConnectForResult = registerForActivityResult(
-        ActivityResultContracts.RequestPermission()) {
-        isGranted -> if (isGranted) {
-            showMessage(R.string.permission_granted_try_again)
-        } else {
-            showMessage(R.string.missing_bluetooth_permission)
-        }
+        val door = getSelectedDoor() ?: return
+        runner.run(door, action)
     }
 
     override fun onStart() {
@@ -569,8 +349,13 @@ class MainActivity : AppCompatActivity(), OnTaskCompleted {
         val editMenuItem = menu.findItem(R.id.action_edit)
         val showQrMenuItem = menu.findItem(R.id.action_show_qr)
         val cloneMenuItem = menu.findItem(R.id.action_clone)
+        val pinShortcutMenuItem = menu.findItem(R.id.action_pin_shortcut)
 
-        if (getSelectedDoor() != null) {
+        val door = getSelectedDoor()
+        pinShortcutMenuItem.isVisible = DoorShortcuts.isSupported(this)
+        pinShortcutMenuItem.isEnabled = (door != null && door.isActionSupported(Action.OPEN_DOOR))
+
+        if (door != null) {
             editMenuItem.isEnabled = true
             editMenuItem.icon!!.alpha = 255
             showQrMenuItem.isEnabled = true
@@ -638,6 +423,13 @@ class MainActivity : AppCompatActivity(), OnTaskCompleted {
             val i = Intent(this, QRShowActivity::class.java)
             i.putExtra("door_id", door_id)
             startActivity(i)
+            return true
+        }
+        if (id == R.id.action_pin_shortcut) {
+            val door = getSelectedDoor()
+            if (door != null && !DoorShortcuts.requestPin(this, door)) {
+                showMessage(getString(R.string.pin_shortcut_not_supported))
+            }
             return true
         }
         if (id == R.id.action_backup) {

@@ -45,6 +45,15 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <!-- Started by pinned home screen shortcuts (via ShortcutManager, so it does not need to be exported).
+             Own task affinity so that it does not bring an open MainActivity to the front. -->
+        <activity
+            android:name=".OpenDoorActivity"
+            android:theme="@style/OpenDoorTheme"
+            android:taskAffinity=""
+            android:excludeFromRecents="true"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
+            android:exported="false" />
         <activity
             android:name=".SetupActivity"
             android:label="@string/action_edit"

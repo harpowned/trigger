@@ -130,4 +130,12 @@
     <string name="title_license">License</string>
     <string name="warning_this_disables_security">Warning: This disables security"</string>
     <string name="yes">Yes</string>
+    <string name="permission_granted">Permission granted</string>
+    <string name="action_pin_shortcut">Add to Home Screen</string>
+    <string name="pin_shortcut_not_supported">The launcher does not support adding shortcuts</string>
+    <string name="shortcut_open_door">Open %1$s</string>
+    <string name="shortcut_door_removed">This door was removed</string>
+    <string name="opening_door">Opening %1$s…</string>
+    <string name="door_not_found">Door not found</string>
+    <string name="door_open_not_supported">Opening is not configured for %1$s</string>
 </resources>
