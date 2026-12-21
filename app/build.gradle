@@ -28,7 +28,7 @@ android {
         targetSdk 36
         compileSdk 37
         versionCode 410
-        versionName "4.1.0-harpo"
+        versionName "4.1.0-harpo2"
 
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
     }
